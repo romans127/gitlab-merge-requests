@@ -1,0 +1,731 @@
+{
+  "name": "gitlab-merge-requests",
+  "displayName": "GitLab Merge Requests",
+  "description": "Review and manage GitLab merge requests in VS Code and Cursor.",
+  "version": "0.2.23",
+  "publisher": "rwatts",
+  "author": {
+    "name": "Ryan Watts",
+    "url": "https://github.com/romans127"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/romans127/gitlab-merge-requests",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/romans127/gitlab-merge-requests.git"
+  },
+  "bugs": {
+    "url": "https://github.com/romans127/gitlab-merge-requests/issues"
+  },
+  "qna": "false",
+  "galleryBanner": {
+    "color": "#FC6D26",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other",
+    "SCM Providers"
+  ],
+  "keywords": [
+    "gitlab",
+    "merge request",
+    "code review",
+    "git"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onChatContextProvider:gitlabmr"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "resources/icons/gitlab-logo.png",
+  "contributes": {
+    "configuration": {
+      "title": "GitLab Merge Requests",
+      "properties": {
+        "gitlabMergeRequests.instanceUrl": {
+          "type": "string",
+          "default": "https://gitlab.com",
+          "description": "GitLab instance base URL (SaaS or self-managed)."
+        },
+        "gitlabMergeRequests.remotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "origin",
+            "upstream"
+          ],
+          "description": "Git remotes to scan for GitLab projects."
+        },
+        "gitlabMergeRequests.queries": {
+          "type": "array",
+          "default": [
+            {
+              "label": "Waiting For My Review",
+              "query": "reviewer_username=${user}&state=opened"
+            },
+            {
+              "label": "Assigned To Me",
+              "query": "assignee_username=${user}&state=opened"
+            },
+            {
+              "label": "Created By Me",
+              "query": "author_username=${user}&state=opened"
+            }
+          ],
+          "description": "MR tree query groups. Query string uses GitLab list API filters; ${user} is replaced with the signed-in username."
+        },
+        "gitlabMergeRequests.fileListLayout": {
+          "type": "string",
+          "enum": [
+            "tree",
+            "flat"
+          ],
+          "enumDescriptions": [
+            "Nested folder tree",
+            "Flat list of file paths"
+          ],
+          "default": "tree",
+          "description": "Layout for the Changes in Merge Request file list."
+        },
+        "gitlabMergeRequests.defaultMergeMethod": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "squash",
+            "rebase_merge"
+          ],
+          "default": "merge",
+          "description": "Default merge method when merging an MR."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitlab-merge-requests",
+          "title": "GitLab Merge Requests",
+          "icon": "resources/icons/gitlab-logo.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitlab-merge-requests": [
+        {
+          "id": "gitlab:login",
+          "name": "Login",
+          "when": "!gitlabMergeRequests:authenticated"
+        },
+        {
+          "id": "gitlab:findMergeRequests",
+          "name": "Find Merge Requests",
+          "when": "gitlabMergeRequests:authenticated"
+        },
+        {
+          "id": "gitlab:compareChanges",
+          "name": "Changes in Merge Request",
+          "when": "gitlabMergeRequests:hasActiveMr"
+        },
+        {
+          "type": "webview",
+          "id": "gitlab:review",
+          "name": "Review Merge Request",
+          "when": "gitlabMergeRequests:hasActiveMr"
+        },
+        {
+          "type": "webview",
+          "id": "gitlab:createMergeRequest",
+          "name": "Create Merge Request",
+          "when": "gitlabMergeRequests:authenticated"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitlab:login",
+        "contents": "Sign in to GitLab to review merge requests.\n[Sign in](command:gitlabMergeRequests.signIn)\n\nUses a Personal Access Token (`api` scope) stored in Secret Storage."
+      },
+      {
+        "view": "gitlab:findMergeRequests",
+        "contents": "No merge requests found for the configured queries.\n[Refresh](command:gitlabMergeRequests.refresh)\n[Sign out](command:gitlabMergeRequests.signOut)",
+        "when": "gitlabMergeRequests:authenticated"
+      }
+    ],
+    "commands": [
+      {
+        "command": "gitlabMergeRequests.signIn",
+        "title": "GitLab Merge Requests: Sign In",
+        "icon": "$(sign-in)"
+      },
+      {
+        "command": "gitlabMergeRequests.signOut",
+        "title": "GitLab Merge Requests: Sign Out",
+        "icon": "$(sign-out)"
+      },
+      {
+        "command": "gitlabMergeRequests.refresh",
+        "title": "GitLab Merge Requests: Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitlabMergeRequests.openMr",
+        "title": "GitLab Merge Requests: Open Merge Request",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "gitlabMergeRequests.checkout",
+        "title": "GitLab Merge Requests: Checkout",
+        "icon": "$(desktop-download)"
+      },
+      {
+        "command": "gitlabMergeRequests.openOnGitLab",
+        "title": "GitLab Merge Requests: Open on GitLab",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "gitlabMergeRequests.create",
+        "title": "GitLab Merge Requests: Create Merge Request",
+        "icon": "$(git-pull-request-create)"
+      },
+      {
+        "command": "gitlabMergeRequests.approve",
+        "title": "GitLab Merge Requests: Approve",
+        "icon": "$(thumbsup)"
+      },
+      {
+        "command": "gitlabMergeRequests.unapprove",
+        "title": "GitLab Merge Requests: Unapprove",
+        "icon": "$(thumbsdown)"
+      },
+      {
+        "command": "gitlabMergeRequests.merge",
+        "title": "GitLab Merge Requests: Merge",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "gitlabMergeRequests.createComment",
+        "title": "Add Comment",
+        "enablement": "!commentIsEmpty"
+      },
+      {
+        "command": "gitlabMergeRequests.replyComment",
+        "title": "Reply",
+        "enablement": "!commentIsEmpty"
+      },
+      {
+        "command": "gitlabMergeRequests.makeSuggestion",
+        "title": "Make Code Suggestion"
+      },
+      {
+        "command": "gitlabMergeRequests.resolveThread",
+        "title": "Resolve Conversation",
+        "icon": "$(check)"
+      },
+      {
+        "command": "gitlabMergeRequests.unresolveThread",
+        "title": "Unresolve Conversation",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "gitlabMergeRequests.verifyWithAgent",
+        "title": "Verify with Agent",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "gitlabMergeRequests.copyMrContext",
+        "title": "GitLab Merge Requests: Copy MR Context for Agent",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "gitlabMergeRequests.openFileDiff",
+        "title": "GitLab Merge Requests: Open File Diff",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "gitlabMergeRequests.openFileByPath",
+        "title": "GitLab Merge Requests: Open File By Path"
+      },
+      {
+        "command": "gitlabMergeRequests.openFirstChange",
+        "title": "GitLab Merge Requests: Review Files",
+        "icon": "$(diff-single)"
+      },
+      {
+        "command": "gitlabMergeRequests.nextFileChange",
+        "title": "GitLab Merge Requests: Next Changed File",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "gitlabMergeRequests.previousFileChange",
+        "title": "GitLab Merge Requests: Previous Changed File",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "gitlabMergeRequests.openDescription",
+        "title": "GitLab Merge Requests: Open Merge Request Description",
+        "icon": "$(note)"
+      },
+      {
+        "command": "gitlabMergeRequests.openCommit",
+        "title": "GitLab Merge Requests: Open Commit Diff",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "gitlabMergeRequests.openCommitFileDiff",
+        "title": "GitLab Merge Requests: Open Commit File Diff",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "gitlabMergeRequests.openCommitOnGitLab",
+        "title": "GitLab Merge Requests: Open Commit on GitLab",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "gitlabMergeRequests.viewAsTree",
+        "title": "GitLab Merge Requests: View as Tree",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "gitlabMergeRequests.viewAsList",
+        "title": "GitLab Merge Requests: View as List",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "gitlabMergeRequests.toggleHideViewedFiles",
+        "title": "GitLab Merge Requests: Toggle Hide Viewed Files",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "gitlabMergeRequests.markFileViewed",
+        "title": "GitLab Merge Requests: Mark File as Viewed",
+        "icon": "$(check)"
+      },
+      {
+        "command": "gitlabMergeRequests.markFileUnviewed",
+        "title": "GitLab Merge Requests: Mark File as Not Viewed",
+        "icon": "$(circle-outline)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "gitlabMergeRequests.refresh",
+          "when": "view == gitlab:findMergeRequests",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlabMergeRequests.signOut",
+          "when": "view == gitlab:findMergeRequests",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitlabMergeRequests.openDescription",
+          "when": "view == gitlab:compareChanges",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlabMergeRequests.previousFileChange",
+          "when": "view == gitlab:compareChanges",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitlabMergeRequests.nextFileChange",
+          "when": "view == gitlab:compareChanges",
+          "group": "navigation@3"
+        },
+        {
+          "command": "gitlabMergeRequests.refresh",
+          "when": "view == gitlab:compareChanges",
+          "group": "navigation@4"
+        },
+        {
+          "command": "gitlabMergeRequests.toggleHideViewedFiles",
+          "when": "view == gitlab:compareChanges",
+          "group": "1_layout@1"
+        },
+        {
+          "command": "gitlabMergeRequests.viewAsList",
+          "when": "view == gitlab:compareChanges && gitlabMergeRequests:fileListLayout == tree",
+          "group": "1_layout@2"
+        },
+        {
+          "command": "gitlabMergeRequests.viewAsTree",
+          "when": "view == gitlab:compareChanges && gitlabMergeRequests:fileListLayout == flat",
+          "group": "1_layout@2"
+        },
+        {
+          "command": "gitlabMergeRequests.openFirstChange",
+          "when": "view == gitlab:compareChanges",
+          "group": "1_layout@3"
+        },
+        {
+          "command": "gitlabMergeRequests.create",
+          "when": "view == gitlab:createMergeRequest",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlabMergeRequests.refresh",
+          "when": "view == gitlab:review",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitlabMergeRequests.openDescription",
+          "when": "view == gitlab:review",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitlabMergeRequests.openOnGitLab",
+          "when": "view == gitlab:review",
+          "group": "navigation@3"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitlabMergeRequests.openMr",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest",
+          "group": "inline"
+        },
+        {
+          "command": "gitlabMergeRequests.checkout",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest",
+          "group": "inline"
+        },
+        {
+          "command": "gitlabMergeRequests.openFirstChange",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest"
+        },
+        {
+          "command": "gitlabMergeRequests.openOnGitLab",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest"
+        },
+        {
+          "command": "gitlabMergeRequests.approve",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest"
+        },
+        {
+          "command": "gitlabMergeRequests.merge",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest"
+        },
+        {
+          "command": "gitlabMergeRequests.copyMrContext",
+          "when": "view == gitlab:findMergeRequests && viewItem == mergeRequest"
+        },
+        {
+          "command": "gitlabMergeRequests.openFileDiff",
+          "when": "view == gitlab:compareChanges && viewItem =~ /^mrFileChange/",
+          "group": "inline"
+        },
+        {
+          "command": "gitlabMergeRequests.markFileViewed",
+          "when": "view == gitlab:compareChanges && viewItem == mrFileChange:unviewed"
+        },
+        {
+          "command": "gitlabMergeRequests.markFileUnviewed",
+          "when": "view == gitlab:compareChanges && viewItem == mrFileChange:viewed"
+        },
+        {
+          "command": "gitlabMergeRequests.openDescription",
+          "when": "view == gitlab:compareChanges && viewItem == mrDescription",
+          "group": "inline"
+        },
+        {
+          "command": "gitlabMergeRequests.openOnGitLab",
+          "when": "view == gitlab:compareChanges && viewItem == mrDescription"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommit",
+          "when": "view == gitlab:compareChanges && viewItem == mrCommit",
+          "group": "inline"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommitOnGitLab",
+          "when": "view == gitlab:compareChanges && viewItem == mrCommit"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommitFileDiff",
+          "when": "view == gitlab:compareChanges && viewItem == mrCommitFile",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitlabMergeRequests.createComment",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.replyComment",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.makeSuggestion",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.resolveThread",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.unresolveThread",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.verifyWithAgent",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.openFileByPath",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommit",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommitFileDiff",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.openCommitOnGitLab",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.markFileViewed",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.markFileUnviewed",
+          "when": "false"
+        },
+        {
+          "command": "gitlabMergeRequests.openFileDiff",
+          "when": "gitlabMergeRequests:hasActiveMr"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "gitlabMergeRequests.createComment",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && commentThreadIsEmpty"
+        },
+        {
+          "command": "gitlabMergeRequests.replyComment",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty"
+        },
+        {
+          "command": "gitlabMergeRequests.verifyWithAgent",
+          "group": "context@0",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty"
+        }
+      ],
+      "comments/comment/editorActions": [
+        {
+          "command": "gitlabMergeRequests.makeSuggestion",
+          "group": "inline@3",
+          "when": "commentController == gitlab-mr && !gitlabMergeRequests:activeCommentHasSuggestion"
+        }
+      ],
+      "comments/commentThread/title": [
+        {
+          "command": "gitlabMergeRequests.verifyWithAgent",
+          "group": "inline@0",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty"
+        },
+        {
+          "command": "gitlabMergeRequests.resolveThread",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty && commentThread =~ /canResolve/"
+        },
+        {
+          "command": "gitlabMergeRequests.unresolveThread",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty && commentThread =~ /canUnresolve/"
+        }
+      ],
+      "comments/comment/title": [
+        {
+          "command": "gitlabMergeRequests.verifyWithAgent",
+          "group": "inline@0",
+          "when": "commentController == gitlab-mr"
+        }
+      ],
+      "comments/commentThread/additionalActions": [
+        {
+          "command": "gitlabMergeRequests.verifyWithAgent",
+          "group": "inline@0",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty"
+        },
+        {
+          "command": "gitlabMergeRequests.resolveThread",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty && commentThread =~ /canResolve/"
+        },
+        {
+          "command": "gitlabMergeRequests.unresolveThread",
+          "group": "inline@1",
+          "when": "commentController == gitlab-mr && !commentThreadIsEmpty && commentThread =~ /canUnresolve/"
+        }
+      ]
+    },
+    "chatContext": [
+      {
+        "id": "gitlabmr",
+        "icon": "$(git-pull-request)",
+        "displayName": "GitLab Merge Requests"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "gitlab-merge-request_currentActiveMergeRequest",
+        "tags": [
+          "gitlab",
+          "merge-request"
+        ],
+        "toolReferenceName": "activeMergeRequest",
+        "displayName": "Active Merge Request",
+        "modelDescription": "Get comprehensive information about the active GitLab merge request (MR). The active MR is the one currently checked out or selected. Includes title, description, changed files, discussions, approvals, and state. When asked about the active or current merge request, use this first.",
+        "userDescription": "Get details of the active GitLab merge request",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(git-pull-request)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "gitlab-merge-request_mergeRequestInViewport",
+        "tags": [
+          "gitlab",
+          "merge-request"
+        ],
+        "toolReferenceName": "viewportMergeRequest",
+        "displayName": "Merge Request In Viewport",
+        "modelDescription": "Get comprehensive information about the GitLab merge request currently visible in the overview (not necessarily checked out). Includes title, description, files, discussions, and state.",
+        "userDescription": "Get details of the merge request currently being viewed",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(eye)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "gitlab-merge-request_pipelineStatus",
+        "tags": [
+          "gitlab",
+          "merge-request",
+          "ci"
+        ],
+        "toolReferenceName": "mrPipelineStatus",
+        "displayName": "MR Pipeline Status",
+        "modelDescription": "Get pipeline and job status for the active or specified merge request.",
+        "userDescription": "Get CI pipeline status for a merge request",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(github-action)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "iid": {
+              "type": "number",
+              "description": "Merge request IID. Defaults to active MR."
+            }
+          }
+        }
+      },
+      {
+        "name": "gitlab-merge-request_resolveReviewThread",
+        "tags": [
+          "gitlab",
+          "merge-request"
+        ],
+        "toolReferenceName": "resolveMrThread",
+        "displayName": "Resolve MR Discussion",
+        "modelDescription": "Resolve a GitLab merge request discussion thread by discussion ID.",
+        "userDescription": "Resolve a merge request discussion thread",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(check)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "discussionId": {
+              "type": "string",
+              "description": "GitLab discussion ID"
+            },
+            "iid": {
+              "type": "number",
+              "description": "Merge request IID. Defaults to active MR."
+            }
+          },
+          "required": [
+            "discussionId"
+          ]
+        }
+      },
+      {
+        "name": "gitlab-merge-request_create_merge_request",
+        "tags": [
+          "gitlab",
+          "merge-request"
+        ],
+        "toolReferenceName": "createMergeRequest",
+        "displayName": "Create Merge Request",
+        "modelDescription": "Create a GitLab merge request from the current branch. Provide title and optional description, source branch, and target branch.",
+        "userDescription": "Create a GitLab merge request",
+        "canBeReferencedInPrompt": true,
+        "icon": "$(git-pull-request-create)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "description": "Merge request title"
+            },
+            "description": {
+              "type": "string",
+              "description": "Merge request description (markdown)"
+            },
+            "sourceBranch": {
+              "type": "string",
+              "description": "Source branch. Defaults to current git branch."
+            },
+            "targetBranch": {
+              "type": "string",
+              "description": "Target branch. Defaults to project default branch."
+            },
+            "draft": {
+              "type": "boolean",
+              "description": "Create as draft MR"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "node esbuild.js --production",
+    "watch": "node esbuild.js --watch",
+    "package": "vsce package --no-dependencies",
+    "lint": "tsc -p ./ --noEmit"
+  },
+  "devDependencies": {
+    "@types/marked": "^5.0.2",
+    "@types/mermaid": "^9.1.0",
+    "@types/node": "^20.17.0",
+    "@types/vscode": "^1.95.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.2"
+  },
+  "dependencies": {
+    "marked": "^15.0.12",
+    "mermaid": "^11.16.0"
+  }
+}

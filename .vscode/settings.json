@@ -1,0 +1,8 @@
+{
+	"editor.insertSpaces": false,
+	"files.trimTrailingWhitespace": true,
+	"files.exclude": {
+		"**/node_modules": true,
+		"dist": true
+	}
+}
